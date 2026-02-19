@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Control - Cafetería</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <style>
+        body { background-color: #f4f6f9; }
+        .nav-tabs .nav-link.active { background-color: #ffffff; border-bottom-color: white; font-weight: bold; color: #dc3545; }
+        .nav-tabs .nav-link { color: #555; }
+        
+        /* Estilos Cocina */
+        .card-pedido { border-left: 8px solid #dc3545; }
+        .estado-preparando { border-left-color: #ffc107; }
+        .estado-listo { border-left-color: #198754; }
+    </style>
+</head>
+<body>
+
+    <div class="bg-dark text-white p-3 mb-3 shadow">
+        <div class="container d-flex justify-content-between align-items-center">
+            <h3 class="m-0">☕ Admin Cafetería</h3>
+            <span id="reloj" class="badge bg-secondary">00:00:00</span>
+        </div>
+    </div>
+
+    <div class="container">
+        <ul class="nav nav-tabs mb-4" id="misPestanas" role="tablist">
+            <li class="nav-item">
+                <button class="nav-link active" id="cocina-tab" data-bs-toggle="tab" data-bs-target="#cocina" type="button">👨‍🍳 Cocina (Pedidos)</button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" id="menu-tab" data-bs-toggle="tab" data-bs-target="#menu" type="button">🍔 Editar Menú</button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link" id="historial-tab" data-bs-toggle="tab" data-bs-target="#historial" type="button">📈 Historial de Ventas</button>
+            </li>
+        </ul>
+
+        <div class="tab-content">
+
+            <div class="tab-pane fade show active" id="cocina">
+                <div id="contenedor-pedidos" class="row g-3">
+                    <div class="col-12 text-center py-5"><div class="spinner-border"></div></div>
+                </div>
+            </div>
+
+            <div class="tab-pane fade" id="menu">
+                <div class="row">
+                    <div class="col-md-4 mb-4">
+                        <div class="card shadow-sm">
+                            <div class="card-header bg-primary text-white">Nuevo Producto</div>
+                            <div class="card-body">
+                                <input type="text" id="nuevoNombre" class="form-control mb-2" placeholder="Nombre (ej. Donas)">
+                                <input type="number" id="nuevoPrecio" class="form-control mb-2" placeholder="Precio ($)">
+                                <input type="text" id="nuevaFoto" class="form-control mb-2" placeholder="URL Foto (Opcional)">
+                                <button class="btn btn-primary w-100" onclick="agregarProducto()">+ Agregar al Menú</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-8">
+                        <div class="card shadow-sm">
+                            <div class="card-body p-0">
+                                <table class="table table-striped m-0">
+                                    <thead class="table-dark">
+                                        <tr>
+                                            <th>Producto</th>
+                                            <th>Precio</th>
+                                            <th>Acción</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tabla-menu">
+                                        </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="tab-pane fade" id="historial">
+                <div class="card shadow-sm">
+                    <div class="card-header bg-success text-white d-flex justify-content-between">
+                        <span>💰 Ventas Finalizadas</span>
+                        <span class="fw-bold">Total Vendido: $<span id="total-ganancias">0</span></span>
+                    </div>
+                    <div class="card-body table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Cliente</th>
+                                    <th>Pedido</th>
+                                    <th>Total</th>
+                                    <th>Estado</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabla-historial">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div> </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+
+    <script>
+        // ==========================================
+        // CONFIGURACIÓN (Tu misma configuración)
+        // ==========================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyCNFFTF4snUGa0eO6sdRgVrw9iopWGlsHI",
+            authDomain: "cafeteriaumg.firebaseapp.com",
+            projectId: "cafeteriaumg",
+            storageBucket: "cafeteriaumg.firebasestorage.app",
+            messagingSenderId: "4331524947",
+            appId: "1:4331524947:web:e64a6abdab602dbd27c7a6"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // Reloj
+        setInterval(() => document.getElementById('reloj').innerText = new Date().toLocaleTimeString(), 1000);
+
+        // ==========================================
+        // LÓGICA 1: COCINA (Ver pedidos activos)
+        // ==========================================
+        db.collection("pedidos").orderBy("fecha", "desc").onSnapshot((snapshot) => {
+            const contenedor = document.getElementById("contenedor-pedidos");
+            const historialTabla = document.getElementById("tabla-historial");
+            
+            let htmlCocina = "";
+            let htmlHistorial = "";
+            let totalDinero = 0;
+            let hayPedidosCocina = false;
+
+            snapshot.forEach((doc) => {
+                const p = doc.data();
+                const id = doc.id;
+                const fecha = p.fecha ? new Date(p.fecha.seconds * 1000).toLocaleString() : '---';
+
+                if (p.estado === "archivado") {
+                    // SI ESTÁ ARCHIVADO -> VA A LA PESTAÑA HISTORIAL
+                    htmlHistorial += `
+                        <tr>
+                            <td><small>${fecha}</small></td>
+                            <td>${p.cliente} <br><small class="text-muted">${p.grupo}</small></td>
+                            <td>${p.items.join(", ")}</td>
+                            <td class="text-success fw-bold">$${p.total}</td>
+                            <td><span class="badge bg-secondary">Entregado</span></td>
+                        </tr>
+                    `;
+                    totalDinero += p.total;
+                } else {
+                    // SI NO -> VA A LA PESTAÑA COCINA
+                    hayPedidosCocina = true;
+                    let color = "border-left: 8px solid #dc3545"; // Pendiente
+                    let btnTexto = "🔥 Cocinar";
+                    let btnClass = "btn-warning";
+                    let nextState = "preparando";
+
+                    if(p.estado === "preparando") {
+                        color = "border-left: 8px solid #ffc107"; // Preparando
+                        btnTexto = "✅ Listo";
+                        btnClass = "btn-success";
+                        nextState = "listo";
+                    } else if(p.estado === "listo") {
+                        color = "border-left: 8px solid #198754"; // Listo
+                        btnTexto = "📦 Entregar y Archivar";
+                        btnClass = "btn-dark";
+                        nextState = "archivado";
+                    }
+
+                    htmlCocina += `
+                        <div class="col-md-4">
+                            <div class="card shadow-sm mb-3" style="${color}">
+                                <div class="card-body">
+                                    <h5 class="card-title">${p.cliente} <span class="badge bg-light text-dark float-end">$${p.total}</span></h5>
+                                    <h6 class="text-muted">${p.grupo}</h6>
+                                    <hr>
+                                    <ul>${p.items.map(i => `<li>${i}</li>`).join('')}</ul>
+                                    <button class="btn ${btnClass} w-100" onclick="cambiarEstado('${id}', '${nextState}')">${btnTexto}</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+
+            // Renderizar Cocina
+            contenedor.innerHTML = hayPedidosCocina ? htmlCocina : "<h4 class='text-center text-muted col-12'>No hay pedidos pendientes 😴</h4>";
+            
+            // Renderizar Historial
+            historialTabla.innerHTML = htmlHistorial;
+            document.getElementById("total-ganancias").innerText = totalDinero;
+        });
+
+        function cambiarEstado(id, estado) {
+            db.collection("pedidos").doc(id).update({ estado: estado });
+        }
+
+        // ==========================================
+        // LÓGICA 2: MENÚ (Editar Productos)
+        // ==========================================
+        
+        // Cargar productos en la tabla
+        db.collection("productos").orderBy("nombre").onSnapshot((snapshot) => {
+            const tabla = document.getElementById("tabla-menu");
+            tabla.innerHTML = "";
+            snapshot.forEach((doc) => {
+                const prod = doc.data();
+                tabla.innerHTML += `
+                    <tr>
+                        <td>${prod.nombre}</td>
+                        <td>$${prod.precio}</td>
+                        <td>
+                            <button class="btn btn-sm btn-danger" onclick="borrarProducto('${doc.id}')"><i class="bi bi-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        });
+
+        // Agregar Producto Nuevo
+        function agregarProducto() {
+            const nombre = document.getElementById("nuevoNombre").value;
+            const precio = Number(document.getElementById("nuevoPrecio").value);
+            const foto = document.getElementById("nuevaFoto").value; // Opcional
+
+            if(!nombre || !precio) return alert("Falta nombre o precio");
+
+            db.collection("productos").add({
+                nombre: nombre,
+                precio: precio,
+                imagenUrl: foto,
+                disponible: true
+            }).then(() => {
+                alert("Producto Agregado");
+                document.getElementById("nuevoNombre").value = "";
+                document.getElementById("nuevoPrecio").value = "";
+            });
+        }
+
+        // Borrar Producto
+        function borrarProducto(id) {
+            if(confirm("¿Seguro que quieres borrar este producto del menú?")) {
+                db.collection("productos").doc(id).delete();
+            }
+        }
+
+    </script>
+</body>
+</html>

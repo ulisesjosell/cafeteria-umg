@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cafetería UMG - Pedidos</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <style>
+        body { padding-bottom: 80px; background-color: #f8f9fa; }
+        .producto-card { border: none; border-radius: 12px; transition: transform 0.1s; background: white; }
+        .producto-card:active { transform: scale(0.98); }
+        
+        /* Botón flotante */
+        .fab-cart {
+            position: fixed; bottom: 20px; right: 20px; left: 20px;
+            background-color: #dc3545; color: white;
+            padding: 15px; border-radius: 50px;
+            box-shadow: 0 4px 15px rgba(220, 53, 69, 0.4);
+            display: flex; justify-content: space-between; align-items: center;
+            font-weight: bold; font-size: 1.1rem;
+            cursor: pointer; z-index: 1000;
+            display: none; 
+        }
+
+        /* PANTALLA DE ESTADO (TRACKING) */
+        #pantalla-tracking {
+            display: none; height: 100vh; width: 100%; position: fixed; top: 0; left: 0;
+            background: white; z-index: 2000; padding: 20px;
+            flex-direction: column; justify-content: center; align-items: center; text-align: center;
+        }
+
+        .step { width: 60px; height: 60px; border-radius: 50%; background: #e9ecef; color: #6c757d; display: flex; align-items: center; justify-content: center; font-size: 24px; margin: 0 auto; transition: all 0.5s; }
+        .step.active { background: #198754; color: white; transform: scale(1.1); box-shadow: 0 0 15px rgba(25, 135, 84, 0.5); }
+        .progress-line { height: 4px; background: #e9ecef; margin: 20px 0; border-radius: 2px; }
+        .progress-bar-custom { height: 100%; background: #198754; width: 0%; transition: width 0.5s; }
+    </style>
+</head>
+<body>
+
+    <div id="pantalla-menu">
+        <div class="sticky-top bg-white shadow-sm p-3">
+            <h4 class="fw-bold text-center mb-3">🍔 Cafetería UMG</h4>
+            <input type="text" id="buscador" class="form-control form-control-lg rounded-pill" placeholder="🔍 Buscar (ej. Pizza...)" onkeyup="filtrarProductos()">
+        </div>
+
+        <div class="container mt-3">
+            <div id="lista-productos" class="row g-3">
+                <div class="col-12 text-center mt-5"><div class="spinner-border text-primary"></div><p>Cargando...</p></div>
+            </div>
+        </div>
+
+        <div id="boton-carrito" class="fab-cart" onclick="abrirModalCarrito()">
+            <span><i class="bi bi-cart-fill"></i> <span id="cant-items">0</span></span>
+            <span>Pagar: $<span id="total-flotante">0</span> <i class="bi bi-chevron-right"></i></span>
+        </div>
+    </div>
+
+    <div id="pantalla-tracking">
+        <h2 class="fw-bold mb-4">Tu Pedido</h2>
+        <h1 class="display-1 fw-bold text-primary mb-2" id="track-turno">#----</h1>
+        <p class="text-muted">Muestra este número en caja</p>
+
+        <div class="w-100 mt-5" style="max-width: 400px;">
+            <div class="d-flex justify-content-between px-4">
+                <div class="text-center"><div class="step active" id="step-1"><i class="bi bi-receipt"></i></div><small>Recibido</small></div>
+                <div class="text-center"><div class="step" id="step-2"><i class="bi bi-fire"></i></div><small>Cocinando</small></div>
+                <div class="text-center"><div class="step" id="step-3"><i class="bi bi-check-lg"></i></div><small>¡Listo!</small></div>
+            </div>
+            <div class="progress-line mx-4"><div class="progress-bar-custom" id="barra-progreso"></div></div>
+            <div class="alert alert-info mt-4" id="mensaje-estado">Tu pedido está en fila...</div>
+            <button id="btn-nuevo-pedido" class="btn btn-outline-primary mt-3 d-none" onclick="reiniciarApp()">Hacer otro pedido</button>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modalCarrito" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title">🛒 Confirmar Datos</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <ul id="lista-carrito" class="list-group mb-3"></ul>
+                    <h4 class="text-end fw-bold">Total: $<span id="total-modal">0</span></h4>
+                    <hr>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">1. Tu Nombre:</label>
+                        <input type="text" id="clienteNombre" class="form-control" placeholder="Escribe tu nombre">
+                    </div>
+
+                    <div class="row">
+                        <div class="col-6">
+                            <label class="form-label fw-bold">2. Nivel:</label>
+                            <select id="tipoNivel" class="form-select" onchange="actualizarListaGrupos()">
+                                <option value="">Selecciona...</option>
+                                <option value="Prepa">Preparatoria</option>
+                                <option value="Uni">Universidad</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-bold">3. Grupo:</label>
+                            <select id="clienteGrupo" class="form-select" disabled>
+                                <option value="">Elige nivel...</option>
+                            </select>
+                        </div>
+                    </div>
+                    </div>
+                <div class="modal-footer">
+                    <button class="btn btn-success w-100 fw-bold py-3" onclick="enviarPedido()">🚀 ¡PEDIR AHORA!</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCNFFTF4snUGa0eO6sdRgVrw9iopWGlsHI",
+            authDomain: "cafeteriaumg.firebaseapp.com",
+            projectId: "cafeteriaumg",
+            storageBucket: "cafeteriaumg.firebasestorage.app",
+            messagingSenderId: "4331524947",
+            appId: "1:4331524947:web:e64a6abdab602dbd27c7a6"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        let todosLosProductos = [];
+        let carrito = [];
+
+        window.onload = function() {
+            const pedidoPendienteID = localStorage.getItem("pedido_activo_id");
+            if(pedidoPendienteID) activarModoTracking(pedidoPendienteID);
+        };
+
+        db.collection("productos").orderBy("nombre").onSnapshot((s) => {
+            todosLosProductos = [];
+            s.forEach(doc => todosLosProductos.push({ id: doc.id, ...doc.data() }));
+            renderizarProductos(todosLosProductos);
+        });
+
+        function renderizarProductos(lista) {
+            const cont = document.getElementById("lista-productos");
+            cont.innerHTML = "";
+            lista.forEach(prod => {
+                const img = prod.imagenUrl ? prod.imagenUrl : "https://cdn-icons-png.flaticon.com/512/2722/2722527.png";
+                cont.innerHTML += `
+                    <div class="col-12 col-md-6 col-lg-4">
+                        <div class="producto-card p-3 shadow-sm d-flex align-items-center">
+                            <img src="${img}" class="rounded" style="width: 70px; height: 70px; object-fit: cover; margin-right: 15px;">
+                            <div class="flex-grow-1">
+                                <h6 class="mb-0 fw-bold">${prod.nombre}</h6>
+                                <span class="badge bg-success">$${prod.precio}</span>
+                            </div>
+                            <button class="btn btn-outline-danger rounded-circle" onclick="addCart('${prod.id}')">+</button>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        function filtrarProductos() {
+            const t = document.getElementById("buscador").value.toLowerCase();
+            renderizarProductos(todosLosProductos.filter(p => p.nombre.toLowerCase().includes(t)));
+        }
+
+        function addCart(id) {
+            carrito.push(todosLosProductos.find(p => p.id === id));
+            updateFab();
+        }
+
+        function updateFab() {
+            const btn = document.getElementById("boton-carrito");
+            const tot = carrito.reduce((s, i) => s + i.precio, 0);
+            document.getElementById("cant-items").innerText = carrito.length;
+            document.getElementById("total-flotante").innerText = tot;
+            btn.style.display = carrito.length > 0 ? "flex" : "none";
+        }
+
+        const modal = new bootstrap.Modal(document.getElementById('modalCarrito'));
+        function abrirModalCarrito() {
+            const l = document.getElementById("lista-carrito");
+            l.innerHTML = "";
+            let t = 0;
+            carrito.forEach((Item, i) => {
+                t += Item.precio;
+                l.innerHTML += `<li class="list-group-item d-flex justify-content-between">${Item.nombre} <span class="text-danger" onclick="delCart(${i})">x</span></li>`;
+            });
+            document.getElementById("total-modal").innerText = t;
+            modal.show();
+        }
+        function delCart(i) { carrito.splice(i, 1); abrirModalCarrito(); updateFab(); if(carrito.length===0) modal.hide(); }
+
+        // ==========================================
+        // NUEVA LÓGICA: SELECCIÓN DE GRUPOS
+        // ==========================================
+        function actualizarListaGrupos() {
+            const nivel = document.getElementById("tipoNivel").value;
+            const selectGrupo = document.getElementById("clienteGrupo");
+            
+            selectGrupo.innerHTML = ""; // Limpiar lista anterior
+            selectGrupo.disabled = false; // Habilitar
+
+            let opciones = [];
+
+            if (nivel === "Prepa") {
+                // Grupos de Prepa (11-14, 21-24, 31-34)
+                opciones = [
+                    "11", "12", "13", "14",
+                    "21", "22", "23", "24",
+                    "31", "32", "33", "34"
+                ];
+            } else if (nivel === "Uni") {
+                // Semestres de Universidad
+                opciones = [
+                    "1° Semestre", "2° Semestre", "3° Semestre", "4° Semestre",
+                    "5° Semestre", "6° Semestre", "7° Semestre", "8° Semestre", "9° Semestre"
+                ];
+            } else {
+                selectGrupo.innerHTML = "<option>Elige nivel...</option>";
+                selectGrupo.disabled = true;
+                return;
+            }
+
+            // Rellenar el Select
+            opciones.forEach(op => {
+                selectGrupo.innerHTML += `<option value="${op}">${op}</option>`;
+            });
+        }
+
+        function enviarPedido() {
+            const nom = document.getElementById("clienteNombre").value;
+            const nivel = document.getElementById("tipoNivel").value;
+            const grupoSolo = document.getElementById("clienteGrupo").value;
+
+            // Validación mejorada
+            if(!nom || !nivel || !grupoSolo) return alert("⚠️ Por favor completa tu Nombre, Nivel y Grupo");
+
+            // Combinamos para que se vea bonito en cocina (Ej: "Prepa - 12")
+            const grupoFinal = `${nivel} - ${grupoSolo}`;
+
+            const nuevoPedido = {
+                cliente: nom,
+                grupo: grupoFinal, // Aquí mandamos el dato combinado
+                items: carrito.map(p => p.nombre),
+                total: Number(document.getElementById("total-modal").innerText),
+                fecha: new Date(),
+                estado: "pendiente"
+            };
+
+            db.collection("pedidos").add(nuevoPedido).then((docRef) => {
+                localStorage.setItem("pedido_activo_id", docRef.id);
+                modal.hide();
+                carrito = [];
+                activarModoTracking(docRef.id);
+            });
+        }
+
+        // Tracking (Igual que antes)
+        function activarModoTracking(id) {
+            document.getElementById("pantalla-menu").style.display = "none";
+            document.getElementById("pantalla-tracking").style.display = "flex";
+            document.getElementById("track-turno").innerText = "#" + id.substr(0,4);
+
+            db.collection("pedidos").doc(id).onSnapshot((doc) => {
+                if(!doc.exists) { alert("Tu pedido ha sido archivado."); reiniciarApp(); return; }
+                actualizarPasosVisuales(doc.data().estado);
+            });
+        }
+
+        function actualizarPasosVisuales(estado) {
+            const s1 = document.getElementById("step-1");
+            const s2 = document.getElementById("step-2");
+            const s3 = document.getElementById("step-3");
+            const bar = document.getElementById("barra-progreso");
+            const msg = document.getElementById("mensaje-estado");
+            const btn = document.getElementById("btn-nuevo-pedido");
+
+            s1.className = "step active"; s2.className = "step"; s3.className = "step";
+            bar.style.width = "0%"; btn.classList.add("d-none");
+
+            if (estado === "pendiente") {
+                msg.innerText = "Recibido. Esperando cocina.";
+                msg.className = "alert alert-secondary mt-4";
+            } else if (estado === "preparando") {
+                s2.classList.add("active"); bar.style.width = "50%";
+                msg.innerText = "🔥 ¡Cocinando!"; msg.className = "alert alert-warning mt-4 fw-bold";
+            } else if (estado === "listo") {
+                s2.classList.add("active"); s3.classList.add("active"); bar.style.width = "100%";
+                msg.innerHTML = "✅ <b>¡LISTO!</b> Pasa a recogerlo."; msg.className = "alert alert-success mt-4";
+            } else if (estado === "archivado") {
+                msg.innerText = "Entregado. ¡Gracias!"; btn.classList.remove("d-none");
+            }
+        }
+
+        function reiniciarApp() {
+            localStorage.removeItem("pedido_activo_id");
+            window.location.reload();
+        }
+    </script>
+</body>
+</html>
